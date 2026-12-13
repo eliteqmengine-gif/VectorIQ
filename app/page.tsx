@@ -1,4 +1,4 @@
-import LiveRiskChart from "@/components/LiveRiskChart";
+import LiveRiskChart from "../components/LiveRiskChart";
 
 const navigation = [
   { label: "Command", icon: "⌘", active: true },

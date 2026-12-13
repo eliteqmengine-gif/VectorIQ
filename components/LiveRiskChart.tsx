@@ -18,6 +18,12 @@ type ChartPoint = {
   limit: number;
 };
 
+type PortfolioLimit = {
+  updated_at: string | null;
+  current_value: number | string | null;
+  configured_limit: number | string | null;
+};
+
 const demoData: ChartPoint[] = [
   { time: "09:00", current: 120000, limit: 200000 },
   { time: "09:15", current: 135000, limit: 200000 },
@@ -42,53 +48,69 @@ function getSupabaseClient() {
   });
 }
 
+function formatTime(timestamp: string | null) {
+  return timestamp
+    ? new Date(timestamp).toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "n/a";
+}
+
+function toChartPoint(item: PortfolioLimit): ChartPoint {
+  return {
+    time: formatTime(item.updated_at),
+    current: Number(item.current_value ?? 0),
+    limit: Number(item.configured_limit ?? 0),
+  };
+}
+
 export default function LiveRiskChart() {
   const [chartData, setChartData] = useState<ChartPoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    const supabase = getSupabaseClient();
+    const client = getSupabaseClient();
 
-    if (!supabase) {
+    if (!client) {
       setChartData(demoData);
       setErrorMessage("Supabase environment variables are not configured.");
       setLoading(false);
       return;
     }
 
+    const connectedClient = client;
     let isMounted = true;
 
     async function fetchInitialData() {
       try {
-        const { data, error } = await supabase
+        const { data, error } = await connectedClient
           .from("portfolio_limits")
           .select("updated_at, current_value, configured_limit")
           .order("updated_at", { ascending: true })
           .limit(50);
 
-        if (!isMounted) return;
-
         if (error) {
           throw error;
         }
 
-        const formatted = (data ?? []).map((item: any) => ({
-          time: item.updated_at
-            ? new Date(item.updated_at).toLocaleTimeString([], {
-                hour: "2-digit",
-                minute: "2-digit",
-              })
-            : "n/a",
-          current: Number(item.current_value ?? 0),
-          limit: Number(item.configured_limit ?? 0),
-        }));
+        if (!isMounted) {
+          return;
+        }
 
-        setChartData(formatted.length > 0 ? formatted : demoData);
+        const points = (data ?? []).map((item) =>
+          toChartPoint(item as PortfolioLimit)
+        );
+        setChartData(points.length > 0 ? points : demoData);
       } catch (fetchError) {
         console.error("Error fetching initial chart data:", fetchError);
-        setChartData(demoData);
-        setErrorMessage("Live chart is using demo data until Supabase is configured.");
+        if (isMounted) {
+          setChartData(demoData);
+          setErrorMessage(
+            "Live chart is using demo data until Supabase is available."
+          );
+        }
       } finally {
         if (isMounted) {
           setLoading(false);
@@ -98,31 +120,21 @@ export default function LiveRiskChart() {
 
     fetchInitialData();
 
-    const channel = supabase
+    const channel = connectedClient
       .channel("live-chart-channel")
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "portfolio_limits" },
-        (payload: any) => {
-          const newItem: ChartPoint = {
-            time: payload.new.updated_at
-              ? new Date(payload.new.updated_at).toLocaleTimeString([], {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })
-              : "now",
-            current: Number(payload.new.current_value ?? 0),
-            limit: Number(payload.new.configured_limit ?? 0),
-          };
-
-          setChartData((prevData) => [...prevData.slice(-49), newItem]);
+        (payload) => {
+          const point = toChartPoint(payload.new as PortfolioLimit);
+          setChartData((previous) => [...previous.slice(-49), point]);
         }
       )
       .subscribe();
 
     return () => {
       isMounted = false;
-      supabase.removeChannel(channel);
+      void connectedClient.removeChannel(channel);
     };
   }, []);
 
