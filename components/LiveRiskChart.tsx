@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+import { appendLiveChartPoint } from "./liveRiskChartData.mjs";
 import {
   CartesianGrid,
   Line,
@@ -115,7 +116,7 @@ export default function LiveRiskChart() {
             limit: Number(payload.new.configured_limit ?? 0),
           };
 
-          setChartData((prevData) => [...prevData.slice(-49), newItem]);
+          setChartData((prevData) => appendLiveChartPoint(prevData, newItem));
         }
       )
       .subscribe();
