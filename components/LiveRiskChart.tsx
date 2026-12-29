@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+import { appendLiveChartPoint } from "./liveRiskChartData.mjs";
 import {
   CartesianGrid,
   Line,
@@ -57,11 +58,12 @@ export default function LiveRiskChart() {
       return;
     }
 
+    const supabaseClient = supabase;
     let isMounted = true;
 
     async function fetchInitialData() {
       try {
-        const { data, error } = await supabase
+        const { data, error } = await supabaseClient
           .from("portfolio_limits")
           .select("updated_at, current_value, configured_limit")
           .order("updated_at", { ascending: true })
@@ -98,7 +100,7 @@ export default function LiveRiskChart() {
 
     fetchInitialData();
 
-    const channel = supabase
+    const channel = supabaseClient
       .channel("live-chart-channel")
       .on(
         "postgres_changes",
@@ -115,14 +117,14 @@ export default function LiveRiskChart() {
             limit: Number(payload.new.configured_limit ?? 0),
           };
 
-          setChartData((prevData) => [...prevData.slice(-49), newItem]);
+          setChartData((prevData) => appendLiveChartPoint(prevData, newItem));
         }
       )
       .subscribe();
 
     return () => {
       isMounted = false;
-      supabase.removeChannel(channel);
+      supabaseClient.removeChannel(channel);
     };
   }, []);
 
