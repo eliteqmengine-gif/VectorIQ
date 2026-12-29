@@ -58,11 +58,12 @@ export default function LiveRiskChart() {
       return;
     }
 
+    const supabaseClient = supabase;
     let isMounted = true;
 
     async function fetchInitialData() {
       try {
-        const { data, error } = await supabase
+        const { data, error } = await supabaseClient
           .from("portfolio_limits")
           .select("updated_at, current_value, configured_limit")
           .order("updated_at", { ascending: true })
@@ -99,7 +100,7 @@ export default function LiveRiskChart() {
 
     fetchInitialData();
 
-    const channel = supabase
+    const channel = supabaseClient
       .channel("live-chart-channel")
       .on(
         "postgres_changes",
@@ -123,7 +124,7 @@ export default function LiveRiskChart() {
 
     return () => {
       isMounted = false;
-      supabase.removeChannel(channel);
+      supabaseClient.removeChannel(channel);
     };
   }, []);
 
