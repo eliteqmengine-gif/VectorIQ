@@ -60,6 +60,10 @@ export default function LiveRiskChart() {
     let isMounted = true;
 
     async function fetchInitialData() {
+      if (!supabase) {
+        return;
+      }
+
       try {
         const { data, error } = await supabase
           .from("portfolio_limits")
